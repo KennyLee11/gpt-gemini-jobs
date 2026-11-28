@@ -4,6 +4,10 @@
 
 这是一个 VS Code 侧边栏扩展。用脚本把任务单交给 Gemini 或 Codex 后，可以在同一个面板里查看状态、日志、任务单勾选进度和预计剩余时间。每个任务由一位像素 AI 娘“代班”：她在读材料、改文件、跑命令、卡住还是交活，一眼就能看出来。面板显示最近 36 小时内有记录更新的任务。
 
+![面板演示：AI 娘代班、工作态、各种面板模式、结尾合影](media/demo.gif)
+
+▶ [看完整宣传片（59 秒，带 BGM 和 AI 娘配音）](https://github.com/KennyLee11/gpt-gemini-jobs/releases/download/v0.2.2/gpt-gemini-jobs-promo.mp4)
+
 | 浅色主题 | 深色主题 | 第一次打开 |
 | --- | --- | --- |
 | ![浅色主题](media/screenshots/panel-light.png) | ![深色主题](media/screenshots/panel-dark.png) | ![第一次打开](media/screenshots/first-run.png) |
