@@ -4,19 +4,23 @@ const fs = require('fs');
 const path = require('path');
 
 const CORE = path.join(__dirname, 'core.js');
-let core = null, coreMtime = 0, jobsSetting;
+let core = null, coreMtime = 0, jobsSetting, extraSetting;
 const getCore = () => {
   let m = 0;
   try { m = fs.statSync(CORE).mtimeMs; } catch { /* 没有就用旧的 */ }
-  const jobsDir = vscode.workspace.getConfiguration('geminiJobs').get('jobsDir');
-  if (!core || m !== coreMtime || jobsDir !== jobsSetting) {
+  const cfg = vscode.workspace.getConfiguration('geminiJobs');
+  const jobsDir = cfg.get('jobsDir');
+  const extra = JSON.stringify(cfg.get('extraCommands') || {});
+  if (!core || m !== coreMtime || jobsDir !== jobsSetting || extra !== extraSetting) {
     try {
       delete require.cache[require.resolve(CORE)];
       const next = require(CORE);
       next.configureJobsDir(jobsDir);
+      if (next.configureCommands) next.configureCommands(JSON.parse(extra));
       core = next;
       coreMtime = m;
       jobsSetting = jobsDir;
+      extraSetting = extra;
       return {core, fresh: true};
     } catch (e) {
       vscode.window.setStatusBarMessage('GPT/Gemini 任务：core.js 加载失败 ' + e.message, 8000);
@@ -108,7 +112,7 @@ function activate(ctx) {
       if (event.affectsConfiguration('geminiJobs.jobsDir')) {
         updateTerminalJobsDir();
         v.push();
-      }
+      } else if (event.affectsConfiguration('geminiJobs.extraCommands')) v.push();
     }),
     { dispose: () => clearInterval(v.timer) },
   );

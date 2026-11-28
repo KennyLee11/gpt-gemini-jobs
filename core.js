@@ -15,7 +15,9 @@ const resolveJobsDir = (configured) => path.resolve(
 let JOBS = resolveJobsDir();
 let ROOT = path.dirname(JOBS);
 const configureJobsDir = (configured) => {
-  JOBS = resolveJobsDir(configured);
+  const next = resolveJobsDir(configured);
+  if (next !== JOBS) PROF = null;   /* 换了任务目录：阶段档案重新从新目录的 .panel 读 */
+  JOBS = next;
   ROOT = path.dirname(JOBS);
 };
 const AVATAR_DIR = path.join(__dirname, 'avatars');
@@ -102,8 +104,25 @@ const unq = (s) => { s = s == null ? '' : String(s); if (/^".*"$/s.test(s)) { tr
 const kindOf = (n) => /run|command|shell|terminal|exec/i.test(n) ? 'x' : /write|create|save/i.test(n) ? 'w' : /replace|edit|patch|insert|modify/i.test(n) ? 'e' : /read|view|open|cat/i.test(n) ? 'r' : /list|find|grep|search|glob|dir/i.test(n) ? 's' : 'o';
 const isEdit = (a) => a.p && (a.k === 'e' || a.k === 'w');
 const recordHeading = /^#{2,3}[ \t]*[^\r\n#]*?(?:完成|修改)记录(?!要写)[^\r\n]*\r?\n/im;
-const renderCommand = /(?:^|[\s"'\\/])(?:render_frames|stills\.py)(?=[\s."'\\/]|$)|\bremotion\s+(?:still|render)\b/i;
-const checkCommand = /\b(?:tsc|node\s+--test|pytest)\b/i;
+/* 费时命令识别：内置通用规则（任何 xxx_frames 脚本、stills.py、remotion 渲染；tsc / node --test / pytest 自检），
+   另可在设置 geminiJobs.extraCommands 里补自己项目的脚本名（正则片段，按命令里的独立词匹配）；
+   回测子进程从环境变量 TASK_PANEL_RENDER_EXTRA / TASK_PANEL_CHECK_EXTRA 读同一份 */
+const RENDER_BASE = /(?:^|[\s"'\\/])(?:[\w-]*_frames|stills\.py)(?=[\s."'\\/]|$)|\bremotion\s+(?:still|render)\b/i;
+const CHECK_BASE = /\b(?:tsc|node\s+--test|pytest)\b/i;
+const withExtra = (base, extra) => {
+  const s = String(extra || '').trim();
+  if (!s) return base;
+  try {
+    const e = new RegExp('(?:^|[\\s"\'\\\\/])(?:' + s + ')(?=[\\s."\'\\\\/]|$)', 'i');
+    return { test: (x) => base.test(x) || e.test(x), extra: s };
+  } catch { return base; }
+};
+let renderCommand = withExtra(RENDER_BASE, process.env.TASK_PANEL_RENDER_EXTRA);
+let checkCommand = withExtra(CHECK_BASE, process.env.TASK_PANEL_CHECK_EXTRA);
+const configureCommands = (extra) => {
+  renderCommand = withExtra(RENDER_BASE, extra?.render);
+  checkCommand = withExtra(CHECK_BASE, extra?.check);
+};
 const checkChanges = (body) => [...body.matchAll(/^\s*\+?\s*-\s*\[([ xX])\]\s*(\S[^\r\n]*)/gm)]
   .map((m) => [m[2].trim(), m[1] !== ' ']);
 const editDetails = (body) => {
@@ -1333,7 +1352,10 @@ const workSignals = (mine, work, edits, tx, isTask, now, startMs, targets, softT
 
 const MINUTE = 60000;
 const DAY = 1440 * MINUTE;
-const FORECAST_FILE = path.join(__dirname, 'forecast_params.json');
+/* 预计时间参数：回测自动调好的版本存在任务目录 .panel/（扩展更新、重装都不会冲掉）；
+   还没调过时退回扩展自带的默认参数 */
+const BUNDLED_FORECAST = path.join(__dirname, 'forecast_params.json');
+const forecastFile = () => path.join(JOBS, '.panel', 'forecast_params.json');
 const halfLifeDays = (n) => n === null || Number.isFinite(n) && n >= 1 && n <= 365;
 const fraction = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
 const mix = (a) => Array.isArray(a) && a.length === 2 && a.every(fraction) && Math.abs(a[0] + a[1] - 1) < 1e-9;
@@ -1375,15 +1397,18 @@ const forecastParams = (value) => {
   return Object.freeze(p);
 };
 
-const forecastReader = (file = FORECAST_FILE) => {
+const forecastReader = (file) => {
   let key, cached = FALLBACK_FORECAST;
   return () => {
-    let st;
-    try { st = fs.statSync(file); } catch { key = undefined; return cached = FALLBACK_FORECAST; }
-    const nextKey = st.mtimeMs + ':' + st.size + ':' + st.ino;
+    let st, f;
+    for (const cand of file ? [file] : [forecastFile(), BUNDLED_FORECAST]) {
+      try { st = fs.statSync(cand); f = cand; break; } catch { /* 试下一个 */ }
+    }
+    if (!st) { key = undefined; return cached = FALLBACK_FORECAST; }
+    const nextKey = f + ':' + st.mtimeMs + ':' + st.size + ':' + st.ino;
     if (nextKey === key) return cached;
     key = nextKey;
-    const value = readJson(file);
+    const value = readJson(f);
     const params = forecastParams(value?.params);
     cached = params && Number.isSafeInteger(value.version) && value.version >= 1
       ? { version: value.version, params } : FALLBACK_FORECAST;
@@ -1394,8 +1419,9 @@ const readForecast = forecastReader();
 readForecast();
 
 const RETUNE_SCRIPT = path.join(__dirname, 'backtest', 'retune.js');
-const RETUNE_LOG = path.join(__dirname, 'backtest', 'retune_log.jsonl');
-const RETUNE_LOCK = path.join(__dirname, 'backtest', 'retune.lock');
+/* 调参日志和锁也放任务目录 .panel/：扩展目录可能只读，更新时也会被整体替换 */
+const retuneLog = () => path.join(JOBS, '.panel', 'retune_log.jsonl');
+const retuneLock = () => path.join(JOBS, '.panel', 'retune.lock');
 const retuneDue = (now, last, newJobs) => {
   const at = Date.parse(last?.at);
   return !Number.isFinite(at) || now - at >= 7 * DAY || newJobs >= 50;
@@ -1403,10 +1429,11 @@ const retuneDue = (now, last, newJobs) => {
 let retuneCache;
 const latestRetune = () => {
   try {
-    const st = fs.statSync(RETUNE_LOG);
-    const key = st.mtimeMs + ':' + st.size;
+    const log = retuneLog();
+    const st = fs.statSync(log);
+    const key = log + ':' + st.mtimeMs + ':' + st.size;
     if (retuneCache?.key === key) return retuneCache.value;
-    const value = [...jsonLines(tail(RETUNE_LOG, 24576).split(/\r?\n/))]
+    const value = [...jsonLines(tail(log, 24576).split(/\r?\n/))]
       .findLast((x) => Number.isFinite(Date.parse(x?.at)));
     retuneCache = { key, value };
     return value;
@@ -1417,14 +1444,19 @@ const latestRetune = () => {
 const retuneHostsKey = Symbol.for('task-panel.gpt-gemini-jobs.retune');
 const retuneHosts = globalThis[retuneHostsKey] ||= new Map();
 const maybeRetune = (now, files) => {
-  let pending = retuneHosts.get(RETUNE_SCRIPT);
-  if (!pending) { pending = { checkedAt: 0, busy: false }; retuneHosts.set(RETUNE_SCRIPT, pending); }
+  const hostKey = RETUNE_SCRIPT + '|' + JOBS;
+  let pending = retuneHosts.get(hostKey);
+  if (!pending) { pending = { checkedAt: 0, busy: false }; retuneHosts.set(hostKey, pending); }
   if (pending.busy || now - pending.checkedAt < 30_000) return;
   pending.checkedAt = now;
+  const jobsDir = JOBS;
   setImmediate(() => {
     const recordFailure = (error) => {
       const line = { at: new Date().toISOString(), sampleThrough: new Date(now).toISOString(), status: 'failed', error: String(error) };
-      try { fs.appendFileSync(RETUNE_LOG, JSON.stringify(line) + '\n'); } catch { /* readonly install */ }
+      try {
+        fs.mkdirSync(path.join(jobsDir, '.panel'), { recursive: true });
+        fs.appendFileSync(path.join(jobsDir, '.panel', 'retune_log.jsonl'), JSON.stringify(line) + '\n');
+      } catch { /* 任务目录不可写 */ }
     };
     if (!fs.existsSync(RETUNE_SCRIPT)) return;
     try {
@@ -1441,10 +1473,14 @@ const maybeRetune = (now, files) => {
         }
         if (!retuneDue(now, last, newJobs)) return;
       }
-      if (require(RETUNE_SCRIPT).readLock(RETUNE_LOCK) === 'active') return;
-      const runtime = process.versions.electron ? 'node' : process.execPath;
-      const child = require('node:child_process').spawn(runtime, [RETUNE_SCRIPT], {
+      if (require(RETUNE_SCRIPT).readLock(retuneLock()) === 'active') return;
+      fs.mkdirSync(path.join(jobsDir, '.panel'), { recursive: true });
+      /* 子进程用 VS Code 自带的运行时（ELECTRON_RUN_AS_NODE），没装 Node.js 的电脑也能跑；
+         任务目录经环境变量传过去，子进程里的 core 就读同一个目录 */
+      const child = require('node:child_process').spawn(process.execPath, [RETUNE_SCRIPT], {
         detached: true, windowsHide: true, stdio: 'ignore', cwd: __dirname,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', TASK_PANEL_JOBS_DIR: jobsDir,
+          TASK_PANEL_RENDER_EXTRA: renderCommand.extra || '', TASK_PANEL_CHECK_EXTRA: checkCommand.extra || '' },
       });
       pending.busy = true;
       child.once('error', (error) => { pending.busy = false; recordFailure(error); });
@@ -3740,7 +3776,8 @@ async function onMsg(m, env) {
   }
   return false;
 }
-module.exports = { scan, html, onMsg, configureJobsDir, get ROOT() { return ROOT; }, get JOBS() { return JOBS; }, AVATAR_DIR, DEFAULT_FORECAST, FORECAST_FILE, forecastParams, forecastReader, retuneDue,
+module.exports = { scan, html, onMsg, configureJobsDir, configureCommands, get ROOT() { return ROOT; }, get JOBS() { return JOBS; }, AVATAR_DIR, DEFAULT_FORECAST, BUNDLED_FORECAST,
+  get FORECAST_FILE() { return forecastFile(); }, get RETUNE_LOG() { return retuneLog(); }, get RETUNE_LOCK() { return retuneLock(); }, forecastParams, forecastReader, retuneDue,
   parseAgyUsage, cachedAgyUsage, refreshAgyUsage, stopAgyUsage,
   replay: { jsonLines, readJson, readTask, taskDecl, logStats, txPath, txSignals, boardSignals, SWARM_DIR, declareTask,
     isEdit, editDetails, taskMatch, commandEvidence, boostSenders, boostConvOf, convOf, swarmOf, boostStats, swarmSignals, workSignals, segOf, segOf5,

@@ -12,3 +12,6 @@ jobs/*
 /avatars/prompts*/
 node_modules/
 __pycache__/
+/backtest/.retune-test-*/
+/backtest/retune_log.jsonl
+/backtest/retune.lock*

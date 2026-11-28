@@ -4,7 +4,7 @@
   "description": "在 VS Code 侧边栏查看 Gemini 和 Codex 的任务状态、日志和进度。",
   "publisher": "task-panel",
   "author": "肯尼知识",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "engines": {
     "vscode": "^1.80.0"
   },
@@ -56,6 +56,16 @@
           "default": "",
           "scope": "machine",
           "description": "任务记录目录。建议填写绝对路径。相对路径以扩展目录为基准。留空时使用 TASK_PANEL_JOBS_DIR 或扩展目录下的 jobs。"
+        },
+        "geminiJobs.extraCommands": {
+          "type": "object",
+          "default": {},
+          "properties": {
+            "render": { "type": "string", "description": "额外算作“渲染”的脚本名，正则片段，如 my_render|bake_scene" },
+            "check": { "type": "string", "description": "额外算作“自检”的命令名，正则片段，如 gate_check|lint_all" }
+          },
+          "additionalProperties": false,
+          "description": "补充自己项目里费时的渲染 / 自检命令名，让进度阶段和预计时间更准。内置已认得任何 xxx_frames 脚本、stills.py、remotion 渲染，以及 tsc、node --test、pytest。"
         }
       }
     }
@@ -74,6 +84,8 @@
     "core.js",
     "extension.js",
     "forecast_params.json",
+    "backtest/retune.js",
+    "backtest/replay.js",
     "media/icon.svg",
     "avatars/avatars_index.json",
     "avatars/*/*.png",
