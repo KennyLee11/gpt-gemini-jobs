@@ -1303,12 +1303,12 @@ const claudeTranscript = (j) => {
     if (!file) return null;
     let meta = {};
     try { meta = readJson(file.replace(/\.jsonl$/, '.meta.json')) || {}; } catch { /* 无 meta */ }
-    st = { file, offset: 0, rest: '', acts: [], steps: 0, pending: new Map(), files: new Set(), lastMs: 0, meta };
+    st = { file, offset: 0, rest: '', acts: [], ax: [], steps: 0, pending: new Map(), files: new Set(), reads: new Set(), edits: 0, cmds: 0, out: 0, ctx: 0, msgs: new Set(), lastMs: 0, meta };
     claudeTx.set(id, st);
   }
   let size = 0;
   try { size = fs.statSync(st.file).size; } catch { return null; }
-  if (size < st.offset) { st.offset = 0; st.rest = ''; st.acts = []; st.steps = 0; st.pending.clear(); st.files.clear(); }
+  if (size < st.offset) { claudeTx.delete(id); return claudeTranscript(j); }
   if (size > st.offset) {
     const fd = fs.openSync(st.file, 'r');
     try {
@@ -1320,11 +1320,18 @@ const claudeTranscript = (j) => {
       const lines = (st.rest + buf.toString('utf8')).split('\n');
       st.rest = lines.pop();
       for (const line of lines) {
-        if (!line.includes('"tool_use') && !line.includes('"timestamp"')) continue;
+        if (!line.includes('"tool_use') && !line.includes('"usage"') && !line.includes('"timestamp"')) continue;
         let o;
         try { o = JSON.parse(line); } catch { continue; }
         const t = Date.parse(o.timestamp);
         if (Number.isFinite(t)) st.lastMs = Math.max(st.lastMs, t);
+        // 用量：同一条回复会按内容块拆成多行、每行都带同一份 usage → 按消息 id 只算一次
+        const u = o.type === 'assistant' ? o.message?.usage : null;
+        if (u && o.message.id && !st.msgs.has(o.message.id)) {
+          st.msgs.add(o.message.id);
+          st.out += u.output_tokens || 0;
+          st.ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+        }
         const items = Array.isArray(o.message?.content) ? o.message.content : [];
         for (const it of items) {
           if (it?.type === 'tool_use') {
@@ -1336,7 +1343,11 @@ const claudeTranscript = (j) => {
             if (st.acts.length > 40) st.acts.splice(0, st.acts.length - 40);
             st.steps++;
             if (it.id) st.pending.set(it.id, detail ? `${it.name} · ${detail}` : String(it.name));
-            if (kind === 'file' && typeof inp.file_path === 'string') st.files.add(inp.file_path);
+            if (kind === 'file') { st.edits++; if (typeof inp.file_path === 'string') st.files.add(inp.file_path); }
+            if (kind === 'read' && typeof inp.file_path === 'string') st.reads.add(inp.file_path.toLowerCase());
+            if (kind === 'command') st.cmds++;
+            st.ax.push([Number.isFinite(t) ? t : st.lastMs, kind]);
+            if (st.ax.length > 3000) st.ax.splice(0, st.ax.length - 3000);
           } else if (it?.type === 'tool_result' && it.tool_use_id) {
             st.pending.delete(it.tool_use_id);
           }
@@ -1347,7 +1358,8 @@ const claudeTranscript = (j) => {
   const model = st.meta.model || st.meta.pickedEffortModel || '';
   const effort = model ? claudeEffort(model) : '';
   return {
-    activity: st.acts.slice(-20), steps: st.steps, files: [...st.files],
+    activity: st.acts.slice(-20), steps: st.steps, files: [...st.files], ax: st.ax,
+    nRead: st.reads.size, nEditOps: st.edits, nCmd: st.cmds, out: st.out, ctx: st.ctx,
     active: Object.fromEntries(st.pending), lastMs: st.lastMs,
     model: model ? model + (effort ? ' · ' + effort : '') : '', agentType: st.meta.agentType || '',
   };
@@ -1385,9 +1397,11 @@ const attachClaude = (r, j) => {
   const stage = j.agentId || actions.length ? 1 : 0;
   r.tx = {
     conv: j.sessionId || '', lastMs: r.lastEventMs, phase, steps: live ? live.steps : 0,
-    nRead: new Set(reads.map((a) => a.f)).size, nEditFiles: new Set(edits.map((a) => a.f)).size, nEditOps: edits.length,
+    nRead: live ? live.nRead : new Set(reads.map((a) => a.f)).size, nEditFiles: live ? live.files.length : new Set(edits.map((a) => a.f)).size,
+    nEditOps: live ? live.nEditOps : edits.length, nCmd: live ? live.nCmd : undefined, out: live ? live.out : 0, ctx: live ? live.ctx : 0,
     firstEditMs: edits[0]?.t, lastEditMs: edits.at(-1)?.t,
-    ax: feed.map((a) => [Math.round((a.t - r.startMs) / 1000), a.k]),
+    ax: live ? live.ax.map(([t, kind]) => [Math.round((t - r.startMs) / 1000), (Object.hasOwn(CLAUDE_ACTIONS, kind) ? CLAUDE_ACTIONS[kind] : CLAUDE_ACTIONS.other)[0]])
+      : feed.map((a) => [Math.round((a.t - r.startMs) / 1000), a.k]),
     feed: feed.slice(-8).reverse(),
     now: phase === 'tool' ? Object.values(j.activeTools || {}).slice(-4) : [],
   };
@@ -1396,7 +1410,7 @@ const attachClaude = (r, j) => {
     const steps = live ? live.steps : 0;
     const pct = !stage ? 0 : live ? Math.min(0.9, 0.1 + 0.8 * (1 - Math.exp(-steps / 40))) : 0.1;
     const acting = live && live.files.length > 0;
-    r.seg = { W: [10, 90], NM: ['派发', acting ? '动手' : steps ? '调研' : '执行'], EI: 1, stage, pct, inSeg: 0 };
+    r.seg = { W: [10, 90], NM: ['派发', acting ? '动手' : steps ? '调研' : '执行'], EI: 1, stage, pct, inSeg: stage ? Math.max(0, Math.min(1, (pct - 0.1) / 0.9)) : 0 };
     if (live) r.claudeFiles = live.files.slice(-6);
   }
 };
