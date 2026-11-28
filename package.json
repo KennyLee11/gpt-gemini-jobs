@@ -4,7 +4,7 @@
   "description": "在 VS Code 侧边栏查看 Gemini 和 Codex 的任务状态、日志和进度。",
   "publisher": "task-panel",
   "author": "肯尼知识",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "engines": {
     "vscode": "^1.80.0"
   },
