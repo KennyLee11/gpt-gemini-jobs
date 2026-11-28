@@ -1265,7 +1265,106 @@ const CLAUDE_ACTIONS = {
   read: ['r', '读'], search: ['s', '查'], file: ['e', '改'], command: ['x', '跑'],
   post: ['o', '发帖'], think: ['o', '思考'], other: ['o', '工具'],
 };
+/* Claude 分身的实时进度：钩子只在派发 / 开始 / 结束时写记录，分身自己的每一步工具调用不经过钩子。
+   Claude Code 会把每个分身的完整对话实时追加到 <配置目录>/projects/<项目>/<会话>/subagents/agent-<分身ID>.jsonl，
+   这里增量读取（只解析新增字节，带图的记录动辄几十 MB 也不重读），还原出最近动作、步数、改过的文件、当前是否在跑工具；
+   模型取自同目录的 .meta.json，思考强度取自 Claude Code 设置里的 modelSettings.<模型>.effortLevel。 */
+const CLAUDE_TOOL_KIND = {
+  Read: 'read', Glob: 'search', Grep: 'search', WebFetch: 'read', WebSearch: 'read',
+  Edit: 'file', Write: 'file', NotebookEdit: 'file', Bash: 'command', PowerShell: 'command',
+  SendMessage: 'post', EnterPlanMode: 'think', ExitPlanMode: 'think',
+};
+const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || path.join(require('os').homedir(), '.claude');
+const claudeTx = new Map(); // agentId → 增量解析状态
+let claudeEffortCache = { at: 0, map: {} };
+const claudeEffort = (model) => {
+  const now = Date.now();
+  if (now - claudeEffortCache.at > 60000) {
+    let map = {};
+    try { map = readJson(path.join(claudeHome(), 'settings.json'))?.modelSettings || {}; } catch { /* 没有设置文件 */ }
+    claudeEffortCache = { at: now, map };
+  }
+  const hit = Object.entries(claudeEffortCache.map).find(([k]) => model && model.startsWith(k));
+  return hit && typeof hit[1]?.effortLevel === 'string' ? hit[1].effortLevel : '';
+};
+const claudeTranscript = (j) => {
+  const id = String(j.agentId || ''), conv = String(j.sessionId || '');
+  if (!/^[\w-]+$/.test(id) || !/^[\w-]+$/.test(conv)) return null;
+  let st = claudeTx.get(id);
+  if (!st) {
+    const root = path.join(claudeHome(), 'projects');
+    let file = '';
+    try {
+      for (const proj of fs.readdirSync(root)) {
+        const f = path.join(root, proj, conv, 'subagents', `agent-${id}.jsonl`);
+        if (fs.existsSync(f)) { file = f; break; }
+      }
+    } catch { /* 没有 projects 目录 */ }
+    if (!file) return null;
+    let meta = {};
+    try { meta = readJson(file.replace(/\.jsonl$/, '.meta.json')) || {}; } catch { /* 无 meta */ }
+    st = { file, offset: 0, rest: '', acts: [], steps: 0, pending: new Map(), files: new Set(), lastMs: 0, meta };
+    claudeTx.set(id, st);
+  }
+  let size = 0;
+  try { size = fs.statSync(st.file).size; } catch { return null; }
+  if (size < st.offset) { st.offset = 0; st.rest = ''; st.acts = []; st.steps = 0; st.pending.clear(); st.files.clear(); }
+  if (size > st.offset) {
+    const fd = fs.openSync(st.file, 'r');
+    try {
+      // 每次最多读 8MB，下一轮接着读，避免一次卡住扩展宿主
+      const n = Math.min(size - st.offset, 8 * 1024 * 1024);
+      const buf = Buffer.alloc(n);
+      fs.readSync(fd, buf, 0, n, st.offset);
+      st.offset += n;
+      const lines = (st.rest + buf.toString('utf8')).split('\n');
+      st.rest = lines.pop();
+      for (const line of lines) {
+        if (!line.includes('"tool_use') && !line.includes('"timestamp"')) continue;
+        let o;
+        try { o = JSON.parse(line); } catch { continue; }
+        const t = Date.parse(o.timestamp);
+        if (Number.isFinite(t)) st.lastMs = Math.max(st.lastMs, t);
+        const items = Array.isArray(o.message?.content) ? o.message.content : [];
+        for (const it of items) {
+          if (it?.type === 'tool_use') {
+            const inp = it.input && typeof it.input === 'object' ? it.input : {};
+            const detail = ['description', 'command', 'file_path', 'notebook_path', 'pattern', 'query', 'url']
+              .map((k) => (typeof inp[k] === 'string' ? inp[k].replace(/\s+/g, ' ').slice(0, 160) : '')).find(Boolean) || '';
+            const kind = CLAUDE_TOOL_KIND[it.name] || 'other';
+            st.acts.push({ at: new Date(Number.isFinite(t) ? t : st.lastMs || Date.now()).toISOString(), kind, text: detail ? `${it.name} · ${detail}` : String(it.name || '工具') });
+            if (st.acts.length > 40) st.acts.splice(0, st.acts.length - 40);
+            st.steps++;
+            if (it.id) st.pending.set(it.id, detail ? `${it.name} · ${detail}` : String(it.name));
+            if (kind === 'file' && typeof inp.file_path === 'string') st.files.add(inp.file_path);
+          } else if (it?.type === 'tool_result' && it.tool_use_id) {
+            st.pending.delete(it.tool_use_id);
+          }
+        }
+      }
+    } finally { fs.closeSync(fd); }
+  }
+  const model = st.meta.model || st.meta.pickedEffortModel || '';
+  const effort = model ? claudeEffort(model) : '';
+  return {
+    activity: st.acts.slice(-20), steps: st.steps, files: [...st.files],
+    active: Object.fromEntries(st.pending), lastMs: st.lastMs,
+    model: model ? model + (effort ? ' · ' + effort : '') : '', agentType: st.meta.agentType || '',
+  };
+};
+
 const attachClaude = (r, j) => {
+  const live = j.agentId && j.sessionId ? claudeTranscript(j) : null;
+  if (live) {
+    j = {
+      ...j,
+      activity: live.activity.length ? live.activity : j.activity,
+      activeTools: live.active,
+      stats: { ...(j.stats || {}), phase: Object.keys(live.active).length ? 'tool' : 'think',
+        lastEventAt: new Date(Math.max(live.lastMs, Date.parse(j.stats?.lastEventAt) || 0) || Date.now()).toISOString() },
+    };
+    if (live.model) r.model = live.model;
+  }
   r.mode = 'single';
   r.title = j.title;
   r.taskText = r.task;
@@ -1285,7 +1384,7 @@ const attachClaude = (r, j) => {
   const phase = r.activityStats.phase === 'tool' ? 'tool' : 'think';
   const stage = j.agentId || actions.length ? 1 : 0;
   r.tx = {
-    conv: j.sessionId || '', lastMs: r.lastEventMs, phase, steps: 0,
+    conv: j.sessionId || '', lastMs: r.lastEventMs, phase, steps: live ? live.steps : 0,
     nRead: new Set(reads.map((a) => a.f)).size, nEditFiles: new Set(edits.map((a) => a.f)).size, nEditOps: edits.length,
     firstEditMs: edits[0]?.t, lastEditMs: edits.at(-1)?.t,
     ax: feed.map((a) => [Math.round((a.t - r.startMs) / 1000), a.k]),
@@ -1293,7 +1392,12 @@ const attachClaude = (r, j) => {
     now: phase === 'tool' ? Object.values(j.activeTools || {}).slice(-4) : [],
   };
   if (r.status === 'running') {
-    r.seg = { W: [10, 90], NM: ['派发', '执行'], EI: 1, stage, pct: stage ? 0.1 : 0, inSeg: 0 };
+    // 有实时记录时按步数给一个渐近进度（不知道总步数，只保证越走越多、不会到顶），并标出“调研 / 动手”
+    const steps = live ? live.steps : 0;
+    const pct = !stage ? 0 : live ? Math.min(0.9, 0.1 + 0.8 * (1 - Math.exp(-steps / 40))) : 0.1;
+    const acting = live && live.files.length > 0;
+    r.seg = { W: [10, 90], NM: ['派发', acting ? '动手' : steps ? '调研' : '执行'], EI: 1, stage, pct, inSeg: 0 };
+    if (live) r.claudeFiles = live.files.slice(-6);
   }
 };
 
