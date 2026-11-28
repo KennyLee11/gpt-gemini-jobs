@@ -2216,7 +2216,7 @@ const html = (webview, toAvatarUri) => {
   /* AI 娘代表色（从头像发色 / 瞳色取样；浅色主题：主色用于条和点，ink 压深保证米黄底上可读，fill = 头发渐变） */
   --ch-hachimi: #8B78EE; --ch-hachimi-ink: #5A46C2; --ch-hachimi-fill: linear-gradient(90deg, #8B78EE, #C27BE8);
   --ch-queen: #957BEA; --ch-queen-ink: #5F45BC; --ch-queen-fill: linear-gradient(90deg, #957BEA, #C8A03E);
-  --ch-gpt: #9C88C4; --ch-gpt-ink: #65528F; --ch-gpt-fill: linear-gradient(90deg, #9C88C4, #8F9BB0);
+  --ch-gpt: #5DBB8C; --ch-gpt-ink: #2E8659; --ch-gpt-fill: linear-gradient(90deg, #5DBB8C, #9BD9B0);
   --ch-claude: #E8761A; --ch-claude-ink: #A9520B; --ch-claude-fill: linear-gradient(90deg, #E8761A, #EFA421);
   /* 状态辅色（已交不用绿，靠弱墨 ✓ 表达） */
   --bad: color-mix(in srgb, #C4573F 92%, #000);
@@ -2259,7 +2259,7 @@ body.vscode-dark, body.vscode-high-contrast{
   /* 深色主题：整体提亮，ink 再亮一档保证深底上可读 */
   --ch-hachimi: #A597FF; --ch-hachimi-ink: #BCB0FF; --ch-hachimi-fill: linear-gradient(90deg, #A597FF, #D69CF5);
   --ch-queen: #AC97F7; --ch-queen-ink: #C2B2FF; --ch-queen-fill: linear-gradient(90deg, #AC97F7, #E3C063);
-  --ch-gpt: #BFB0E2; --ch-gpt-ink: #D3C8F0; --ch-gpt-fill: linear-gradient(90deg, #BFB0E2, #B3BCCB);
+  --ch-gpt: #86D9AE; --ch-gpt-ink: #A6E6C4; --ch-gpt-fill: linear-gradient(90deg, #86D9AE, #BDEFCF);
   --ch-claude: #F59B4C; --ch-claude-ink: #F8B070; --ch-claude-fill: linear-gradient(90deg, #F59B4C, #F7C04A);
   --bad: color-mix(in srgb, #C4573F 88%, #FFF);
   --warn: color-mix(in srgb, #C9892B 88%, #FFF);
@@ -2683,7 +2683,7 @@ details.cmd-fold pre{margin:4px 0 0;padding:5px 7px;border:1px solid var(--rule)
 .av-plate.is-sm{border-radius:3px}
 .av-plate > .av{align-self:flex-end}
 .av-plate:not(.is-sm) > .av{margin-bottom:-2px}
-/* 角色主色表：哈基米/蜂后、白龙娘冷灰、Claude 橙、元素小猫各自发色 */
+/* 角色主色表：哈基米/蜂后紫、白龙娘（GPT）浅绿、Claude 橙、元素小猫各自发色 */
 .avc-hachimi{--av-c:var(--ch-hachimi)}
 .avc-queen{--av-c:var(--ch-queen)}
 .avc-gpt{--av-c:var(--ch-gpt)}
