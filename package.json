@@ -56,21 +56,6 @@
           "default": "",
           "scope": "machine",
           "description": "任务记录目录。建议填写绝对路径。相对路径以扩展目录为基准。留空时使用 TASK_PANEL_JOBS_DIR 或扩展目录下的 jobs。"
-        },
-        "geminiJobs.tierMap": {
-          "type": "object",
-          "default": {
-            "gold": "opus|fable|astra|ultra",
-            "silver": "sonnet|sol|neon|pro|argon",
-            "bronze": "haiku|mini|flash|lite|carbon|nano"
-          },
-          "properties": {
-            "gold": { "type": "string", "description": "金框：模型名匹配这个正则（不区分大小写）" },
-            "silver": { "type": "string", "description": "银框" },
-            "bronze": { "type": "string", "description": "铜框" }
-          },
-          "additionalProperties": false,
-          "description": "按模型档位给 AI 娘头像套金 / 银 / 铜像素相框（立绘不变）。值是匹配模型名的正则，按金、银、铜的顺序取第一个匹配；都不匹配用普通相框。"
         }
       }
     }

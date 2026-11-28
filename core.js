@@ -2685,6 +2685,7 @@ details.cmd-fold pre{margin:4px 0 0;padding:5px 7px;border:1px solid var(--rule)
 .av-plate:not(.is-sm) > .av{margin-bottom:-2px}
 /* 角色主色表：哈基米/蜂后、白龙娘冷灰、Claude 橙、元素小猫各自发色 */
 .avc-hachimi{--av-c:var(--ch-hachimi)}
+.avc-queen{--av-c:var(--ch-queen)}
 .avc-gpt{--av-c:var(--ch-gpt)}
 .avc-claude{--av-c:var(--ch-claude)}
 .avc-ar{--av-c:#B4A3D3}
@@ -2704,17 +2705,17 @@ body.vscode-dark .avc-c,body.vscode-high-contrast .avc-c{--av-c:#7A8599}
 /* 新状态：等你拍板 = 强调色描边提示；庆祝 = 不压暗（区别于已交的 .7） */
 .av-plate.st-await{border-color:color-mix(in srgb, var(--warn) 55%, var(--bg))}
 .av-plate.st-celebrate{opacity:1}
-/* 模型档位相框（金 / 银 / 铜）：像素斜面——上左亮、右下暗、内圈主色，2px 硬边，不发光不渐变 */
-.av-plate[class*="tier-"]{border-radius:2px;border-width:2px;border-style:solid}
-.av-plate.is-sm[class*="tier-"]{border-radius:1px}
-/* 档位色不随角色变（要能横向比较）；三种金属拉开色相：金偏亮黄（避开橙发娘的橙）、铜偏紫铜褐、银压深暗边；
-   外圈 1px 深色描边，和像素头像自己的描边一致，任何底色上都勾得出框 */
-.av-plate.tier-gold{border-color:#FFE27A #8A6410 #8A6410 #FFE27A;box-shadow:inset 0 0 0 1px #D9AC2A,0 0 0 1px rgba(40,24,8,.55)}
-.av-plate.tier-silver{border-color:#F6F8FB #555D6B #555D6B #F6F8FB;box-shadow:inset 0 0 0 1px #A3ADBC,0 0 0 1px rgba(20,24,32,.5)}
-.av-plate.tier-bronze{border-color:#E2A07E #4F2614 #4F2614 #E2A07E;box-shadow:inset 0 0 0 1px #95502F,0 0 0 1px rgba(36,14,6,.55)}
-body.vscode-dark .av-plate.tier-gold,body.vscode-high-contrast .av-plate.tier-gold{box-shadow:inset 0 0 0 1px #D9AC2A,0 0 0 1px rgba(0,0,0,.8)}
-body.vscode-dark .av-plate.tier-silver,body.vscode-high-contrast .av-plate.tier-silver{box-shadow:inset 0 0 0 1px #A3ADBC,0 0 0 1px rgba(0,0,0,.8)}
-body.vscode-dark .av-plate.tier-bronze,body.vscode-high-contrast .av-plate.tier-bronze{box-shadow:inset 0 0 0 1px #95502F,0 0 0 1px rgba(0,0,0,.8)}
+/* 思考强度相框（克制版）：大多数人常开 high 以上，所以高 = “正常好看”的基准，只在边框上分档；
+   颜色永远是这位 AI 娘的代表色（--av-c）；相框尺寸不变、不加外圈、不发光、不动画。
+   低 = 淡虚线；中 = 淡实线；高 = 1px 实色；超高 = 2px 实色；最大 = 2px 实色 + 1px 内亮线。
+   卡住 / 出错 / 等你拍板的提示色优先于强度色 */
+.av-plate.eff-1:not(.st-stale):not(.st-error):not(.st-await){border-style:dashed;border-color:color-mix(in srgb, var(--av-c) 45%, var(--bg))}
+.av-plate.eff-2:not(.st-stale):not(.st-error):not(.st-await){border-color:color-mix(in srgb, var(--av-c) 50%, var(--bg))}
+.av-plate.eff-3:not(.st-stale):not(.st-error):not(.st-await){border-color:var(--av-c)}
+.av-plate.eff-4,.av-plate.eff-5{border-width:2px}
+.av-plate.eff-4:not(.st-stale):not(.st-error):not(.st-await),.av-plate.eff-5:not(.st-stale):not(.st-error):not(.st-await){border-color:var(--av-c)}
+.av-plate.eff-5{box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--av-c) 45%, #fff)}
+body.vscode-dark .av-plate.eff-5,body.vscode-high-contrast .av-plate.eff-5{box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--av-c) 55%, #fff)}
 /* 叠排头像（批次折叠 & 蜂群简要）：-6px 叠排 + 1px 纸色描边分隔 + 最多 5 个配 +N */
 .gf-stack{display:inline-flex;align-items:center;flex:none;padding:1px 0 1px 1px}
 .gf-stack .av-plate,.card.s-running.is-hive.brief .hive-cells .av-plate{position:relative;box-shadow:0 0 0 1px var(--bg)}
@@ -2878,21 +2879,13 @@ function avKindObj(id, key, kind, size){
   const action = AVATARS[id]?.kinds?.[kind]?.[key];
   if (action && action[avPickKey(action, size)]) return action;
 }
-/* 模型档位 → 像素相框材质（金 / 银 / 铜）。同一家的立绘不变，只换相框；可在设置 geminiJobs.tierMap 里改 */
-const TIER_DEFAULT = {gold: 'opus|fable|astra|ultra', silver: 'sonnet|sol|neon|pro|argon', bronze: 'haiku|mini|flash|lite|carbon|nano'};
-const TIER_LABEL = {gold: '金框', silver: '银框', bronze: '铜框'};
-let tierCache = {src: null, list: []};
-function tierOf(model){
-  const m = String(model || '');
-  if (!m) return '';
-  const src = data.tierMap && typeof data.tierMap === 'object' && Object.keys(data.tierMap).length ? data.tierMap : TIER_DEFAULT;
-  if (tierCache.src !== src) {
-    tierCache = {src, list: ['gold', 'silver', 'bronze'].filter((t) => src[t]).map((t) => {
-      try { return [t, new RegExp(String(src[t]), 'i')]; } catch { return null; }
-    }).filter(Boolean)};
-  }
-  const hit = tierCache.list.find(([, re]) => re.test(m));
-  return hit ? hit[0] : '';
+/* 思考强度 → 相框档（1～5）。从模型串里认强度词：gpt-6.2-sol · medium、gemini-4-neon-xhigh、claude-opus-5-5-high；
+   认不出（没写强度）就用普通相框。相框颜色跟 AI 娘代表色走，强度只决定框有多重 */
+const EFF_LEVEL = {minimal: 1, low: 1, medium: 2, high: 3, xhigh: 4, max: 5};
+const EFF_LABEL = ['', '低', '中', '高', '超高', '最大'];
+function effortOf(model){
+  const m = String(model || '').toLowerCase().match(/(?:^|[^a-z0-9])(minimal|low|medium|xhigh|high|max)(?=$|[^a-z0-9])/);
+  return m ? EFF_LEVEL[m[1]] : 0;
 }
 function avHtml(id, state, size, opts){
   opts = opts || {};
@@ -2929,12 +2922,12 @@ function avHtml(id, state, size, opts){
   else if (key === 'await') pCls.push('st-await');
   else if (key === 'celebrate') pCls.push('st-celebrate');
   else if (opts.anim && key !== 'queue') pCls.push('st-run');
-  const tier = tierOf(opts.model);
-  if (tier) pCls.push('tier-' + tier);
+  const eff = effortOf(opts.model);
+  if (eff) pCls.push('eff-' + eff);
   if (opts.dim) pCls.push('is-dim');
   if (opts.cls) pCls.push(opts.cls);
-  const ps = size + (tier ? 6 : 4);
-  const tipT = tier && !opts.title ? ' title="' + esc(String(opts.model) + ' · ' + TIER_LABEL[tier]) + '"' : tip;
+  const ps = size + 4;
+  const tipT = eff && !opts.title ? ' title="' + esc(String(opts.model) + ' · 思考强度' + EFF_LABEL[eff]) + '"' : tip;
   return '<span class="' + pCls.join(' ') + '" style="width:' + ps + 'px;height:' + ps + 'px"' + tipT + data + '>' + inner + '</span>';
 }
 const WORKER_CYCLE = ['ne','c','h','o'];
@@ -3250,7 +3243,8 @@ function groups(rows){
     const title = cp.length >= 2 ? cp : clock(t0) + ' 批';
     const gKey = g.map((r) => r.name).join('|');
     const short = (r) => (cp.length >= 2 ? bare(r.name).slice(cp.length).replace(/^[_\\-]+/, '') : bare(r.name)) || r.name;
-    const tier = (r) => { const q = mparts(r.model); return q ? q.base.replace(/ · /g, '·') + (q.sp ? '·' + SPD[q.sp][1] : '') : ''; };
+    /* 批次小卡右上角：只放模型短名（强度看相框），速度档不是标准才补一个 ⚡ */
+    const tier = (r) => { const q = mparts(r.model); return q ? shortModel(q.base) + (q.sp && q.sp !== 'standard' ? ' ⚡' + SPD[q.sp][1] : '') : ''; };
     const tiers = new Set(g.map(tier).filter(Boolean));
     const commonTier = tiers.size === 1 ? [...tiers][0] : '';
     const avg = g.reduce((a, r) => a + P(r), 0) / g.length;
@@ -3489,7 +3483,7 @@ function agyUsageHtml(usage){
 /* 模型短名：卡片说明行只放一个词，全名进悬停提示。claude-opus-5-5-high → Opus，gpt-6.2-sol → Sol，4-neon-xhigh → Neon */
 function shortModel(base){
   const full = String(base || '');
-  const toks = full.toLowerCase().replace(/^(?:gemini|gpt|claude|openai|anthropic|google)[-/]/, '').split(/[-_/\\s]+/)
+  const toks = full.toLowerCase().replace(/^(?:gemini|gpt|claude|openai|anthropic|google)[-/]/, '').split(/[-_/\\s·]+/)
     .filter((t) => t && !/^v?\\d+(?:\\.\\d+)*$/.test(t) && !/^(?:x?high|medium|low|minimal|max|standard|fast|preview|latest)$/.test(t));
   const w = toks[0] || full;
   return w ? w[0].toUpperCase() + w.slice(1) : '';

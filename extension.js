@@ -53,7 +53,6 @@ class View {
     let data;
     try { data = c.scan(); } catch (e) { data = { rows: [], now: Date.now(), note: '扫描出错：' + e.message }; }
     const cfg = vscode.workspace.getConfiguration('geminiJobs');
-    data.tierMap = cfg.get('tierMap') || {};
     data.jobsDirSetting = (cfg.get('jobsDir') || '').trim();
     this.view.webview.postMessage({ type: 'data', data });
   }
@@ -109,7 +108,7 @@ function activate(ctx) {
       if (event.affectsConfiguration('geminiJobs.jobsDir')) {
         updateTerminalJobsDir();
         v.push();
-      } else if (event.affectsConfiguration('geminiJobs.tierMap')) v.push();
+      }
     }),
     { dispose: () => clearInterval(v.timer) },
   );
