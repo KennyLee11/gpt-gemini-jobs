@@ -1312,8 +1312,8 @@ const claudeTranscript = (j) => {
   if (size > st.offset) {
     const fd = fs.openSync(st.file, 'r');
     try {
-      // 每次最多读 8MB，下一轮接着读，避免一次卡住扩展宿主
-      const n = Math.min(size - st.offset, 8 * 1024 * 1024);
+      // 每次最多读 16MB，下一轮接着读，避免一次卡住扩展宿主
+      const n = Math.min(size - st.offset, 16 * 1024 * 1024);
       const buf = Buffer.alloc(n);
       fs.readSync(fd, buf, 0, n, st.offset);
       st.offset += n;
