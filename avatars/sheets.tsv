@@ -1,0 +1,10 @@
+hachimi	prompts/hachimi.txt	reference/full.jpg;reference/chibi.jpg
+queen	prompts/queen.txt	reference/full.jpg;reference/chibi.jpg;bee.png
+ar	prompts/ar.txt	reference/family.jpg;bee.png
+c	prompts/c.txt	reference/family.jpg;bee.png
+h	prompts/h.txt	reference/family.jpg;bee.png
+ne	prompts/ne.txt	reference/family.jpg;bee.png
+kr	prompts/kr.txt	reference/family.jpg;bee.png
+o	prompts/o.txt	reference/family.jpg;bee.png
+gpt	prompts/gpt.txt	reference/gpt_full.jpg;reference/gpt_chibi.jpg
+claude	prompts/claude.txt	reference/claude_full.jpg;reference/claude_chibi.jpg

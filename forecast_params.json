@@ -1,0 +1,69 @@
+{
+  "version": 2,
+  "params": {
+    "halfLifeDays": 2,
+    "minGroup": 9,
+    "minFallbackGroup": 5,
+    "minPeerMinutes": 2,
+    "sizeMatch": [
+      0.5,
+      2
+    ],
+    "sizeScale": [
+      0.65,
+      1.55
+    ],
+    "sizeExponent": 0.35,
+    "overQuantile": 0.9,
+    "tailFromQuantile": 0.65,
+    "minSurvivors": 4,
+    "tailSpreadMin": 3,
+    "tailFactors": [
+      0.3,
+      0.6,
+      1.05,
+      1.5
+    ],
+    "peerMeanMin": 1.5,
+    "rangeLowMin": 1,
+    "rangeHighMin": 1.5,
+    "speedMix": [
+      0.8,
+      0.2
+    ],
+    "medianMix": [
+      0.4,
+      0.6
+    ],
+    "repairMix": [
+      0.6,
+      0.4
+    ],
+    "closeoutMix": [
+      0.1,
+      0.9
+    ],
+    "progressMix": [
+      0.8,
+      0.2
+    ],
+    "activeMin": 5,
+    "activeMax": 35,
+    "activeElapsedFactor": 0.3,
+    "fallbackCodex": 18,
+    "fallbackSwarm": 55,
+    "fallbackSingle": 30,
+    "fallbackDivisor": 3,
+    "repairMin": 10,
+    "repairInitial": 38,
+    "repairDecay": 0.65,
+    "closeoutMin": 3,
+    "closeoutParallel": 12,
+    "closeoutSingle": 5,
+    "closeoutDivisor": 2,
+    "goalEtaMax": 3,
+    "etaFloor": 2.5,
+    "progressCeiling": 0.93,
+    "repairSmoothStart": 0.8
+  }
+}

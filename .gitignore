@@ -1,0 +1,14 @@
+jobs/*
+!jobs/.gitkeep
+*.vsix
+*.bak*
+/agy_settings*.json
+!/agy_settings.example.json
+/avatars/*.json
+!/avatars/avatars_index.json
+/avatars/*.png
+/avatars/raw*/
+/avatars/ref*/
+/avatars/prompts*/
+node_modules/
+__pycache__/

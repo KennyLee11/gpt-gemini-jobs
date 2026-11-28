@@ -1,0 +1,10 @@
+hachimi	prompts_b/hachimi.txt	ref_a/hachimi.png
+queen	prompts_b/queen.txt	ref_a/queen.png
+ar	prompts_b/ar.txt	ref_a/ar.png
+c	prompts_b/c.txt	ref_a/c.png
+h	prompts_b/h.txt	ref_a/h.png
+ne	prompts_b/ne.txt	ref_a/ne.png
+kr	prompts_b/kr.txt	ref_a/kr.png
+o	prompts_b/o.txt	ref_a/o.png
+gpt	prompts_b/gpt.txt	ref_a/gpt.png
+claude	prompts_b/claude.txt	ref_a/claude.png
